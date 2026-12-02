@@ -6,3 +6,11 @@ allowBuilds:
   esbuild: true
   protobufjs: false
 minimumReleaseAge: 20160
+# The shell parity test renders the vendored ui/src/components/AppShell.tsx, whose bare
+# 'react' imports Node resolves from ui/ upward. React is declared only as apps/server
+# devDependencies (test-only, no runtime use), and CI's checks job does not populate
+# ui/node_modules — hoist these to the workspace root so that walk finds them.
+publicHoistPattern:
+  - react
+  - react-dom
+  - "@types/react*"
