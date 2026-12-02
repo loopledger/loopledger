@@ -60,6 +60,10 @@ behind. So:
 - **Data grants.** Catalog and performance data are governed by data grants, not contributions: a manufacturer or
   financier sees a tenant's record only under a grant both sides signed.
 
+## Unused code policy
+
+CI fails any pull request that adds a file, export or type with no caller (`pnpm check-unused`, powered by knip): new code needs a caller, and usage from a test or e2e file does not count. Code that was already unused when this policy landed starts on `policy/unused-code-allowlist.json`; an entry leaves that list only by deleting the code or adding a real caller, never by edit alone, and the check fails if a listed entry stops matching a finding. A new allow-list entry needs a reason other than `baseline` — the concrete reason the code is expected to stay uncalled for now — that the reviewer agrees to.
+
 ## How a change lands (maintainers)
 
 - Every change is a pull request, and the merger squash-merges it.
