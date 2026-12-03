@@ -34,6 +34,7 @@
     "evidence": { "@id": "ll:evidence", "@container": "@set" },
     "cause": "ll:cause",
     "joint_type": { "@id": "ll:joint_type", "@type": "@id" },
-    "catalog_ref": "ll:catalog_ref"
+    "catalog_ref": "ll:catalog_ref",
+    "residual_value": "ll:residual_value"
   }
 }

@@ -34,6 +34,7 @@
     "design_ref": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/design_ref" } },
     "controlled": { "$ref": "#/$defs/controlled" },
     "origin": { "$ref": "#/$defs/origin" },
+    "residual_value": { "$ref": "#/$defs/residual_value" },
     "carrier": { "$ref": "#/$defs/carrier" },
     "owner": { "$ref": "#/$defs/owner" },
     "manufacturer": { "$ref": "#/$defs/party_ref" },
@@ -227,6 +228,24 @@
         "site_id": { "type": "string", "minLength": 1 },
         "installed_on": { "type": "string", "format": "date" },
         "source_event": { "$ref": "#/$defs/event_id" }
+      }
+    },
+    "residual_value": {
+      "$comment": "R25 (issue #316): the value at install the server decays into the residual-value curve — a derived figure, never a stored claim.",
+      "type": "object",
+      "required": ["value_at_install", "service_life_months"],
+      "additionalProperties": false,
+      "properties": {
+        "value_at_install": {
+          "type": "object",
+          "required": ["amount", "currency"],
+          "additionalProperties": false,
+          "properties": {
+            "amount": { "type": "number", "minimum": 0 },
+            "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
+          }
+        },
+        "service_life_months": { "type": "integer", "minimum": 1 }
       }
     },
     "carrier": {

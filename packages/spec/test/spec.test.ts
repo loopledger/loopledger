@@ -1401,3 +1401,35 @@ describe("REQ-SPEC-011 ids are a prefix and a 26-character Crockford ULID", () =
   });
 });
 
+
+describe("REQ-SPEC-012 optional residual_value records the value at install and the service life", () => {
+  const residual = read("examples/booth-2s-g4-residual.passport.json");
+
+  it("validates the example carrying a residual_value, and a passport without one", () => {
+    expect(passportOk(residual)).toBe(true);
+    expect(passportOk(booth)).toBe(true);
+  });
+
+  it("rejects a missing currency, a lowercase currency, a negative amount and a zero service life", () => {
+    const cases: [(doc: Json) => void, string][] = [
+      [(d) => delete d.residual_value.value_at_install.currency, "no currency"],
+      [(d) => { d.residual_value.value_at_install.currency = "eur"; }, "lowercase currency"],
+      [(d) => { d.residual_value.value_at_install.amount = -1; }, "negative amount"],
+      [(d) => { d.residual_value.service_life_months = 0; }, "zero service life"],
+    ];
+    for (const [mutate, name] of cases) {
+      const doc = copy(residual);
+      mutate(doc);
+      expect(passportOk(doc), name).toBe(false);
+    }
+  });
+
+  it("rejects residual_value with extra fields and a fractional service life", () => {
+    const extra = copy(residual);
+    extra.residual_value.uplift = 1.2;
+    expect(passportOk(extra)).toBe(false);
+    const fractional = copy(residual);
+    fractional.residual_value.service_life_months = 12.5;
+    expect(passportOk(fractional)).toBe(false);
+  });
+});
