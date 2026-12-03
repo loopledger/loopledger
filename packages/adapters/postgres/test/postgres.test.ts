@@ -339,8 +339,12 @@ database("REQ-PG-006 the factory reads daily-countable events through bi_product
   });
 
   // Each drift runs with the provisioning SQL in one transaction that rolls back, so the other test files sharing
-  // this database never see it.
-  const drifts = [
+  // this database never see it. A drift whose fixture needs privileges the connecting role lacks (parameter
+  // grants, FDW creation, tablespace grants on Neon) sets `fixture`: SQL that returns true only when the drift
+  // actually exists, so the case skips visibly instead of failing on a no-op apply. Thrown inside the
+  // transaction to force the rollback on skip.
+  class FixtureSkip extends Error {}
+  const drifts: { name: string; apply: string; reason: RegExp; fixture?: string }[] = [
     { name: "LOGIN on the BI role", apply: "alter role loopledger_bi login", reason: /loopledger_bi has login/ },
     { name: "CREATE on schema public", apply: "grant create on schema public to loopledger_bi",
       reason: /CREATE on schema public to loopledger_bi/ },
@@ -351,15 +355,57 @@ database("REQ-PG-006 the factory reads daily-countable events through bi_product
       reason: /loopledger_bi owns relation public\.bi_probe_owned/ },
     { name: "a default privilege for the BI role", apply: "alter default privileges in schema public grant select on tables to loopledger_bi",
       reason: /default SELECT on r for \S+ to loopledger_bi/ },
+    { name: "SET on a parameter", apply: "grant set on parameter work_mem to loopledger_bi_login",
+      reason: /SET on parameter work_mem to loopledger_bi_login/ },
+    { name: "USAGE on a language", apply: "grant usage on language plpgsql to loopledger_bi_login",
+      reason: /USAGE on language plpgsql to loopledger_bi_login/,
+      // PUBLIC already holds USAGE on plpgsql, so a grantor without admin option on the language warns 01007
+      // "no privileges were granted" and creates no ACL row — the gate has nothing to refuse.
+      fixture: "select exists (select 1 from pg_language l cross join lateral aclexplode(l.lanacl) a where l.lanname = 'plpgsql' and a.grantee = 'loopledger_bi_login'::regrole) as ok" },
+    { name: "USAGE on a foreign-data wrapper",
+      apply: "create foreign data wrapper bi_probe_fdw; create server bi_probe_fdw_srv foreign data wrapper bi_probe_fdw; grant usage on foreign data wrapper bi_probe_fdw to loopledger_bi",
+      reason: /USAGE on foreign-data wrapper bi_probe_fdw to loopledger_bi/ },
+    { name: "USAGE on a foreign server",
+      apply: "create foreign data wrapper bi_probe_fdw; create server bi_probe_fdw_srv foreign data wrapper bi_probe_fdw; grant usage on foreign server bi_probe_fdw_srv to loopledger_bi_login",
+      reason: /USAGE on foreign server bi_probe_fdw_srv to loopledger_bi_login/ },
+    { name: "CREATE on a tablespace", apply: "grant create on tablespace pg_default to loopledger_bi_login",
+      reason: /CREATE on tablespace pg_default to loopledger_bi_login/ },
+    { name: "admin option on the login's membership", apply: "grant loopledger_bi to loopledger_bi_login with admin option",
+      reason: /loopledger_bi_login holds admin option on loopledger_bi/ },
   ];
   for (const drift of drifts) {
-    it(`fails provisioning on ${drift.name}`, async () => {
+    it(`fails provisioning on ${drift.name}`, async (ctx) => {
+      // The gate raises P0001, so SQLSTATE 42501 can only come from the drift
+      // apply itself: the Neon owner role (a neon_superuser member, not a
+      // superuser) cannot grant parameters, create foreign-data wrappers or
+      // grant tablespace privileges. A refusal of the apply skips the case
+      // visibly with the raw error; any other error, or a gate that does not
+      // refuse after a successful apply, still fails.
       const refused = await sql
         .begin(async (tx) => {
           await tx.unsafe(drift.apply);
+          if (drift.fixture) {
+            const rows = (await tx.unsafe(drift.fixture)) as { ok: boolean }[];
+            if (!rows[0]?.ok) {
+              throw new FixtureSkip(
+                `drift fixture produced no ACL row (the plpgsql USAGE grant warns 01007 "no privileges were granted" and grants nothing): ${drift.name}`,
+              );
+            }
+          }
           await tx.unsafe(biProvisionSql("staging"));
         })
-        .then(() => "provisioned", (e: Error) => e.message);
+        .then(
+          () => "provisioned",
+          (e: { code?: string; message: string }) => {
+            if (e instanceof FixtureSkip) {
+              ctx.skip(e.message);
+            }
+            if (e.code === "42501") {
+              ctx.skip(`drift fixture refused: ${e.message}`);
+            }
+            return e.message;
+          },
+        );
       expect(refused).toMatch(/^BI roles hold privileges beyond bi_product_events: /);
       expect(refused).toMatch(drift.reason);
       expect(await provisionBi(sql, { LOOPLEDGER_PROVISION_BI: "staging" })).toBe(true);

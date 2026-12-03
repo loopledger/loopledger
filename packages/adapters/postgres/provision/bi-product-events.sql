@@ -93,6 +93,11 @@ begin
      where m.member in (bi, bi_login)
        and not (m.member = bi_login and m.roleid = bi)
     union all
+    -- admin option on the login's membership would let it grant the BI role to others.
+    select format('%s holds admin option on %s', m.member::regrole, m.roleid::regrole)
+      from pg_auth_members m
+     where m.member = bi_login and m.roleid = bi and m.admin_option
+    union all
     select format('%s has %s', r.rolname, v.attr)
       from pg_roles r
       cross join lateral (values ('superuser', r.rolsuper), ('createdb', r.rolcreatedb), ('createrole', r.rolcreaterole),
@@ -138,6 +143,31 @@ begin
       from pg_default_acl d
       cross join lateral aclexplode(d.defaclacl) a
      where d.defaclrole in (bi, bi_login) or a.grantee in (bi, bi_login)
+    union all
+    select format('%s on parameter %s to %s', a.privilege_type, p.parname, a.grantee::regrole)
+      from pg_parameter_acl p
+      cross join lateral aclexplode(p.paracl) a
+     where a.grantee in (bi, bi_login)
+    union all
+    select format('%s on language %s to %s', a.privilege_type, l.lanname, a.grantee::regrole)
+      from pg_language l
+      cross join lateral aclexplode(l.lanacl) a
+     where a.grantee in (bi, bi_login)
+    union all
+    select format('%s on foreign-data wrapper %s to %s', a.privilege_type, w.fdwname, a.grantee::regrole)
+      from pg_foreign_data_wrapper w
+      cross join lateral aclexplode(w.fdwacl) a
+     where a.grantee in (bi, bi_login)
+    union all
+    select format('%s on foreign server %s to %s', a.privilege_type, s.srvname, a.grantee::regrole)
+      from pg_foreign_server s
+      cross join lateral aclexplode(s.srvacl) a
+     where a.grantee in (bi, bi_login)
+    union all
+    select format('%s on tablespace %s to %s', a.privilege_type, t.spcname, a.grantee::regrole)
+      from pg_tablespace t
+      cross join lateral aclexplode(t.spcacl) a
+     where a.grantee in (bi, bi_login)
   ) x;
   if extra is not null then
     raise exception 'BI roles hold privileges beyond bi_product_events: %', extra;
