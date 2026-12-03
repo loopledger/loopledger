@@ -471,7 +471,7 @@ describe("REQ-EVENT-017 the ledger refuses a redeploy, resale, donate or recycle
     expect((await ledger.log()).map((e) => e.event_type)).toEqual(["processed"]);
   });
 
-  it("refuses a family that is not the route of the heaviest line", async () => {
+  it("refuses a family that is not the route of the heaviest line (REQ-EVENT-016)", async () => {
     const { ledger } = setup();
     const sorted = processed(1);
     await ledger.append({ ...sorted, signatures: [sig(sorted, "scale", "facility")] });
