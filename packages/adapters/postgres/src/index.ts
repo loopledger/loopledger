@@ -68,6 +68,11 @@ export class PgEventStore implements EventStore {
     const rows = await this.sql`select row from signature where event_id = ${eventId} order by seq`;
     return rows.map((r) => r.row as SignatureRow);
   }
+
+  async allSignatures(): Promise<SignatureRow[]> {
+    const rows = await this.sql`select row from signature order by seq`;
+    return rows.map((r) => r.row as SignatureRow);
+  }
 }
 
 export class PgEvidenceStore implements EvidenceStore {

@@ -53,6 +53,8 @@ export interface EventStore {
   /** Every event, in the order it was appended. */
   readAll(): Promise<EventRow[]>;
   signatures(eventId: string): Promise<SignatureRow[]>;
+  /** Every signature in the store, in the order it was appended. */
+  allSignatures(): Promise<SignatureRow[]>;
 }
 
 export interface EvidenceStore {

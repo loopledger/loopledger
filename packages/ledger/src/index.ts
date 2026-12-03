@@ -96,6 +96,27 @@ export class Ledger {
     return { ...event, signatures, held: !this.complete(event, signatures) };
   }
 
+  /** The tenant's events in log order, each with its signatures in append order and `held` derived exactly as `read`
+   *  derives it — one `readAll` and one `allSignatures`, whatever the size of the log. An unknown tenant returns `[]`. */
+  async readTenant(tenantId: string): Promise<(EventRow & { held: boolean; signatures: SignatureRow[] })[]> {
+    const all = await this.events.readAll();
+    const byHash = new Map<string, SignatureRow[]>();
+    for (const signature of await this.events.allSignatures()) {
+      const existing = byHash.get(signature.signed_hash);
+      if (existing) existing.push(signature);
+      else byHash.set(signature.signed_hash, [signature]);
+    }
+    const out: (EventRow & { held: boolean; signatures: SignatureRow[] })[] = [];
+    for (const event of all) {
+      if (event.tenant_id !== tenantId) continue;
+      // A signature row carries no event_id: `signed_hash` is the digest `check` pins to this event on every append.
+      // A row whose signed_hash names no event of the log is dropped, never attributed.
+      const signatures = byHash.get(eventHash(event)) ?? [];
+      out.push({ ...event, signatures, held: !this.complete(event, signatures) });
+    }
+    return out;
+  }
+
   /** The tenant's final events. Held events are left out, and so is an event a final correction supersedes. */
   async projection(tenantId: string): Promise<EventRow[]> {
     const final = await this.tenantEvents(tenantId, false);
@@ -127,9 +148,8 @@ export class Ledger {
 
   private async tenantEvents(tenantId: string, held: boolean): Promise<EventRow[]> {
     const out: EventRow[] = [];
-    for (const event of await this.events.readAll()) {
-      if (event.tenant_id !== tenantId) continue;
-      if (!this.complete(event, await this.events.signatures(event.event_id)) === held) out.push(event);
+    for (const { held: isHeld, signatures: _signatures, ...event } of await this.readTenant(tenantId)) {
+      if (isHeld === held) out.push(event);
     }
     return out;
   }

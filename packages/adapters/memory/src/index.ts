@@ -43,6 +43,11 @@ export class MemoryEventStore implements EventStore {
   async signatures(eventId: string): Promise<SignatureRow[]> {
     return structuredClone(this.sigs.get(eventId) ?? []);
   }
+
+  async allSignatures(): Promise<SignatureRow[]> {
+    // Map iteration is insertion-ordered, and each event's list is in append order.
+    return [...this.sigs.values()].flat().map((s) => structuredClone(s));
+  }
 }
 
 export class MemoryEvidenceStore implements EvidenceStore {

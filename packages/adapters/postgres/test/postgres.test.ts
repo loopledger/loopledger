@@ -88,6 +88,25 @@ database("REQ-PG-001 the Postgres stores implement the ledger's ports", () => {
     expect(await events.signatures(second.event_id)).toEqual([]);
   });
 
+  it("returns every signature across several events in the order it was appended (allSignatures)", async () => {
+    const events = new PgEventStore(sql, "pilot");
+    const [first, second, third] = [event(2), event(1), event(3)];
+    await events.append(first);
+    await events.append(second);
+    await events.append(third);
+    expect(await events.allSignatures()).toEqual([]);
+    await events.appendSignature(first.event_id, { ...keyRow(1), sig_id: "sig_01JDPC0000000000000000SGN1" });
+    await events.appendSignature(first.event_id, { ...keyRow(1), sig_id: "sig_01JDPC0000000000000000SGN2" });
+    await events.appendSignature(second.event_id, { ...keyRow(1), sig_id: "sig_01JDPC0000000000000000SGN3" });
+    await events.appendSignature(third.event_id, { ...keyRow(1), sig_id: "sig_01JDPC0000000000000000SGN4" });
+    expect((await events.allSignatures()).map((s) => s.sig_id)).toEqual([
+      "sig_01JDPC0000000000000000SGN1",
+      "sig_01JDPC0000000000000000SGN2",
+      "sig_01JDPC0000000000000000SGN3",
+      "sig_01JDPC0000000000000000SGN4",
+    ]);
+  });
+
   it("refuses a second append of an event_id and a repeat or unknown-event signature", async () => {
     const events = new PgEventStore(sql, "pilot");
     const e = event(1);

@@ -204,6 +204,32 @@ describe("REQ-LEDGER-002 an event with too few signatures is held and never fina
   });
 });
 
+describe("REQ-LEDGER-002 readTenant derives held exactly as read does, in two store calls", () => {
+  it("returns the tenant's events in log order with the same signatures and held flags a per-event read gives", async () => {
+    const { ledger } = setup();
+    const held = custody(1);
+    await ledger.append({ ...held, signatures: [sig(held, "sender", "sender")] });
+    const countersigned = custody(2);
+    await ledger.append({ ...countersigned, signatures: [sig(countersigned, "sender", "sender")] });
+    await ledger.countersign(countersigned.event_id, sig(countersigned, "receiver", "receiver"));
+    const final = weighed(3);
+    await ledger.append({ ...final, signatures: [sig(final, "scale", "scale")] });
+    const foreign = { ...weighed(4), tenant_id: "other-facility" };
+    await ledger.append({ ...foreign, signatures: [sig(foreign, "scale", "scale")] });
+
+    const tenant = await ledger.readTenant(TENANT);
+    expect(tenant.map((e) => e.event_id)).toEqual([held.event_id, countersigned.event_id, final.event_id]);
+    expect(tenant.map((e) => e.held)).toEqual([true, false, false]);
+    const perEvent = [];
+    for (const id of tenant.map((e) => e.event_id)) perEvent.push(await ledger.read(TENANT, id));
+    expect(tenant).toEqual(perEvent);
+
+    // Another tenant's events are skipped, not refused; an unknown tenant is an empty list.
+    expect((await ledger.readTenant("other-facility")).map((e) => e.event_id)).toEqual([foreign.event_id]);
+    expect(await ledger.readTenant("no-such-tenant")).toEqual([]);
+  });
+});
+
 describe("REQ-LEDGER-003 evidence is stored by hash and checked on read", () => {
   it("returns the bytes stored under their sha256 hash", async () => {
     const { ledger } = setup();

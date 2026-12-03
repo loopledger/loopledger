@@ -152,6 +152,19 @@ describe("REQ-LEDGER-001 events append and are never updated (IndexedDB)", () =>
     expect(await events.read(evt(9))).toBeUndefined();
     expect(await events.signatures(evt(9))).toEqual([]);
   });
+
+  it("returns every signature across several events in the order it was appended (allSignatures)", async () => {
+    const { ledger, events, sign } = await setup();
+    expect(await events.allSignatures()).toEqual([]);
+    const [first, second, third] = [weighed(2), weighed(1), weighed(3)];
+    await ledger.append({ ...first, signatures: [await sign(first)] });
+    await ledger.append({ ...second, signatures: [await sign(second)] });
+    await ledger.append(third);
+    await events.appendSignature(third.event_id, await sign(third));
+    const all = await events.allSignatures();
+    expect(all.map((s) => s.sig_id)).toEqual(["sig_1", "sig_2", "sig_3"]);
+    expect(all.map((s) => s.party_id)).toEqual([SCALE, SCALE, SCALE]);
+  });
 });
 
 describe("REQ-LEDGER-003 evidence is stored by hash and checked on read (IndexedDB)", () => {

@@ -108,6 +108,11 @@ export class IndexedDbEventStore implements EventStore {
     const records = (await request(this.db.transaction(SIGNATURES).objectStore(SIGNATURES).getAll())) as SignatureRecord[];
     return records.filter((r) => r.event_id === eventId).sort((a, b) => a.seq - b.seq).map((r) => r.row);
   }
+
+  async allSignatures(): Promise<SignatureRow[]> {
+    const records = (await request(this.db.transaction(SIGNATURES).objectStore(SIGNATURES).getAll())) as SignatureRecord[];
+    return records.sort((a, b) => a.seq - b.seq).map((r) => r.row);
+  }
 }
 
 const hex = (bytes: ArrayBuffer): string => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
