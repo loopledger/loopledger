@@ -38,6 +38,8 @@ REVOKE ALL ON TABLE event, signature, evidence, key, passport, party, schema_mig
   partner_cert, fallback_commitment FROM loopledger_app_login;
 REVOKE ALL ON SEQUENCE event_seq_seq, signature_seq_seq, key_seq_seq, passport_seq_seq, party_seq_seq,
   partner_cert_seq_seq, fallback_commitment_seq_seq FROM loopledger_app_login;
+REVOKE ALL ON TABLE recovery_event FROM loopledger_app_login;
+REVOKE ALL ON SEQUENCE recovery_event_seq_seq FROM loopledger_app_login;
 DO $converge$
 DECLARE
   rel regclass;
@@ -55,8 +57,10 @@ GRANT SELECT, INSERT ON TABLE event, signature, key, passport TO loopledger_app_
 GRANT SELECT ON TABLE party, evidence TO loopledger_app_login;
 GRANT SELECT, INSERT, UPDATE ON TABLE feedback_submission TO loopledger_app_login;
 GRANT SELECT, INSERT ON TABLE partner_cert, fallback_commitment TO loopledger_app_login;
+GRANT SELECT, INSERT ON TABLE recovery_event TO loopledger_app_login;
 GRANT USAGE ON SEQUENCE event_seq_seq, signature_seq_seq, key_seq_seq, passport_seq_seq TO loopledger_app_login;
 GRANT USAGE ON SEQUENCE partner_cert_seq_seq, fallback_commitment_seq_seq TO loopledger_app_login;
+GRANT USAGE ON SEQUENCE recovery_event_seq_seq TO loopledger_app_login;
 
 -- Any privilege beyond the grants above fails the boot: on relations (direct, or to PUBLIC in any user schema),
 -- columns (direct, or to PUBLIC in any user schema), functions (PUBLIC EXECUTE on a SECURITY DEFINER function in any
@@ -81,7 +85,8 @@ BEGIN
     ('evidence', 'SELECT'),
     ('feedback_submission', 'SELECT'), ('feedback_submission', 'INSERT'), ('feedback_submission', 'UPDATE'),
     ('partner_cert', 'SELECT'), ('partner_cert', 'INSERT'), ('partner_cert_seq_seq', 'USAGE'),
-    ('fallback_commitment', 'SELECT'), ('fallback_commitment', 'INSERT'), ('fallback_commitment_seq_seq', 'USAGE')
+    ('fallback_commitment', 'SELECT'), ('fallback_commitment', 'INSERT'), ('fallback_commitment_seq_seq', 'USAGE'),
+    ('recovery_event', 'SELECT'), ('recovery_event', 'INSERT'), ('recovery_event_seq_seq', 'USAGE')
   ),
   extension_member AS (
     SELECT classid, objid FROM pg_depend WHERE deptype = 'e'
