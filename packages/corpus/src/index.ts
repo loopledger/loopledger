@@ -63,3 +63,5 @@ export const loadCorpus = (jurisdiction: string): CorpusEntry[] =>
 
 export { preflight, needsReview } from "./preflight.js";
 export type { PreflightVerdict, PreflightRule, PreflightItem } from "./preflight.js";
+export { windowSizing } from "./window.js"
+export type { WindowSizingResult, RevisionLabor } from "./window.js"
