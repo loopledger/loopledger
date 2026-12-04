@@ -129,6 +129,14 @@ export class Ledger {
     return this.tenantEvents(tenantId, true);
   }
 
+  /**
+   * The tenant's held events with their signatures, in log order, each signature list in append order — the
+   * `readTenant` rows kept whole instead of stripped, so a caller needs no per-event `signatures` read.
+   */
+  async pendingWithSignatures(tenantId: string): Promise<(EventRow & { held: true; signatures: SignatureRow[] })[]> {
+    return (await this.readTenant(tenantId)).flatMap((row) => (row.held ? [{ ...row, held: true as const }] : []));
+  }
+
   /** The whole log in order, held events included: the input to `merkleRoot`. */
   log(): Promise<EventRow[]> {
     return this.events.readAll();

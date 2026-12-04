@@ -230,6 +230,38 @@ describe("REQ-LEDGER-002 readTenant derives held exactly as read does, in two st
   });
 });
 
+
+describe("REQ-LEDGER-002 pendingWithSignatures returns held events with their signatures, in two store calls", () => {
+  it("returns only held events, each carrying its signatures in append order", async () => {
+    const { ledger } = setup();
+    const held = custody(1);
+    await ledger.append({ ...held, signatures: [sig(held, "sender", "sender")] });
+    const countersigned = custody(2);
+    await ledger.append({ ...countersigned, signatures: [sig(countersigned, "sender", "sender")] });
+    await ledger.countersign(countersigned.event_id, sig(countersigned, "receiver", "receiver"));
+    const final = weighed(3);
+    await ledger.append({ ...final, signatures: [sig(final, "scale", "scale")] });
+
+    const pending = await ledger.pendingWithSignatures(TENANT);
+    // Only the held event survives; completed events are excluded.
+    expect(pending.map((e) => e.event_id)).toEqual([held.event_id]);
+    expect(pending.map((e) => e.held)).toEqual([true]);
+    // The signatures are the per-event read's signatures, in append order (the sender signed first).
+    expect(pending[0]?.signatures).toEqual(await (await ledger.read(TENANT, held.event_id)).signatures);
+    expect(pending[0]?.signatures.map((s) => s.party_id)).toEqual([party(owners.sender)]);
+
+    // A second held event keeps log order, and its own signature list.
+    const held2 = custody(4);
+    await ledger.append({ ...held2, signatures: [sig(held2, "receiver", "receiver")] });
+    const still = await ledger.pendingWithSignatures(TENANT);
+    expect(still.map((e) => e.event_id)).toEqual([held.event_id, held2.event_id]);
+    expect(still[1]?.signatures.map((s) => s.party_id)).toEqual([party(owners.receiver)]);
+
+    // An unknown tenant is an empty list, as `readTenant` gives.
+    expect(await ledger.pendingWithSignatures("no-such-tenant")).toEqual([]);
+  });
+});
+
 describe("REQ-LEDGER-003 evidence is stored by hash and checked on read", () => {
   it("returns the bytes stored under their sha256 hash", async () => {
     const { ledger } = setup();
