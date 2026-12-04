@@ -10,6 +10,8 @@ export { VERIFIERS, WEBCRYPTO_VERIFIERS, canonical, detachedSignature, eventHash
 export type { DidDocument } from "./crypto";
 export { checkpointOf, verifyCheckpoint } from "./checkpoint";
 export type { Checkpoint } from "./checkpoint";
+export { serviceSigner, signRouteFallback, verifyRouteFallback, SigningKeyMissing } from "./service-signer";
+export type { ServiceSigner } from "./service-signer";
 
 export type EventInput = EventRow & { signatures?: SignatureRow[] };
 
