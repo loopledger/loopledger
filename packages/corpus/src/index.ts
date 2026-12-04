@@ -60,3 +60,6 @@ export const loadCorpus = (jurisdiction: string): CorpusEntry[] =>
     .filter((f) => f.endsWith(".json"))
     .sort()
     .flatMap((f) => JSON.parse(readFileSync(new URL(`${jurisdiction}/${f}`, DATA), "utf8")) as CorpusEntry[]);
+
+export { preflight, needsReview } from "./preflight.js";
+export type { PreflightVerdict, PreflightRule, PreflightItem } from "./preflight.js";
