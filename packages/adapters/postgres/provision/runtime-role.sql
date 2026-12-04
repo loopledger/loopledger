@@ -30,11 +30,9 @@ $role$;
 -- Converge, then grant exactly what apps/server's routes reach through src/index.ts: appends and reads on the log, its
 -- signatures, keys and passports (bigserial ids, so USAGE on their sequences; ON CONFLICT DO NOTHING and RETURNING read
 -- columns, covered by SELECT), reads of the migration-seeded parties, reads of evidence (Ledger.append checks each
--- event's evidence refs are stored), and the feedback_submission table (REQ-SERVER-012): insert and read the submission,
--- update it when the intake accepts the event (intake_sent/receipt_url) and when the retention sweep clears the raw
--- text (a uuid primary key, so no sequence), and the two append-only partner reference tables (REQ-PG-008): select and
+-- event's evidence refs are stored), and the two append-only partner reference tables (REQ-PG-008): select and
 -- insert partner_cert and fallback_commitment (bigserial ids, so USAGE on their sequences); nothing updates or deletes them.
-REVOKE ALL ON TABLE event, signature, evidence, key, passport, party, schema_migration, feedback_submission,
+REVOKE ALL ON TABLE event, signature, evidence, key, passport, party, schema_migration,
   partner_cert, fallback_commitment FROM loopledger_app_login;
 REVOKE ALL ON SEQUENCE event_seq_seq, signature_seq_seq, key_seq_seq, passport_seq_seq, party_seq_seq,
   partner_cert_seq_seq, fallback_commitment_seq_seq FROM loopledger_app_login;
@@ -55,7 +53,6 @@ $converge$;
 GRANT USAGE ON SCHEMA public TO loopledger_app_login;
 GRANT SELECT, INSERT ON TABLE event, signature, key, passport TO loopledger_app_login;
 GRANT SELECT ON TABLE party, evidence TO loopledger_app_login;
-GRANT SELECT, INSERT, UPDATE ON TABLE feedback_submission TO loopledger_app_login;
 GRANT SELECT, INSERT ON TABLE partner_cert, fallback_commitment TO loopledger_app_login;
 GRANT SELECT, INSERT ON TABLE recovery_event TO loopledger_app_login;
 GRANT USAGE ON SEQUENCE event_seq_seq, signature_seq_seq, key_seq_seq, passport_seq_seq TO loopledger_app_login;
@@ -83,7 +80,6 @@ BEGIN
     ('passport', 'SELECT'), ('passport', 'INSERT'), ('passport_seq_seq', 'USAGE'),
     ('party', 'SELECT'),
     ('evidence', 'SELECT'),
-    ('feedback_submission', 'SELECT'), ('feedback_submission', 'INSERT'), ('feedback_submission', 'UPDATE'),
     ('partner_cert', 'SELECT'), ('partner_cert', 'INSERT'), ('partner_cert_seq_seq', 'USAGE'),
     ('fallback_commitment', 'SELECT'), ('fallback_commitment', 'INSERT'), ('fallback_commitment_seq_seq', 'USAGE'),
     ('recovery_event', 'SELECT'), ('recovery_event', 'INSERT'), ('recovery_event_seq_seq', 'USAGE')
