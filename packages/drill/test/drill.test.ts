@@ -2,8 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { EventRow } from "@loopledger/ports";
 import { requiredSigners } from "@loopledger/spec";
 import type { EventType } from "@loopledger/spec";
-import { MASS_BALANCE_TOLERANCE, attributeDifference, compareWithSuccessor, featurePerformance, plan, revisionPerformance } from "../src/index";
-import type { CatalogRevision, Figure, PlanAsset, RevisionRow } from "../src/index";
+import { MASS_BALANCE_TOLERANCE, attributeDifference, clusterRollup, compareWithSuccessor, featurePerformance, plan, revisionPerformance } from "../src/index";
+import type { CatalogRevision, ClusterRollupEntry, Figure, PlanAsset, PlanLine, RevisionRow } from "../src/index";
 import { loadFixture } from "../fixtures/index";
 import type { Fixture } from "../fixtures/index";
 import type { Ledger } from "@loopledger/ledger";
@@ -161,6 +161,60 @@ describe("REQ-DRILL-003 a mixed G4/G5 event plans each asset by its own revision
     expect(line!.est_labor_min).toBe(row("G4").removal.intact!.p50.value);
     const [declared] = plan([asset(3)], fixture.catalog, rows, 99);
     expect(declared).toMatchObject({ est_labor_min: 70, basis: { kind: "slowest_known_revision", from: "G4" } });
+  });
+
+  it("carries the asset's cluster into the line, and omits the key entirely when the asset has none", () => {
+    const [clustered] = plan([{ ...asset(1, "G4"), cluster: "dining-room-north" }], fixture.catalog, rows);
+    expect(clustered).toMatchObject({ cluster: "dining-room-north" });
+    const [unclustered] = plan([asset(2, "G5")], fixture.catalog, rows);
+    expect("cluster" in unclustered!).toBe(false);
+  });
+
+  it("carries the cluster through the unknown-revision branch too, still omitting the key when absent", () => {
+    const [clustered] = plan([{ ...asset(3), cluster: "dining-room-north" }], fixture.catalog, rows);
+    expect(clustered).toMatchObject({ revision: "unknown", cluster: "dining-room-north" });
+    const [unclustered] = plan([asset(3)], fixture.catalog, rows);
+    expect("cluster" in unclustered!).toBe(false);
+  });
+});
+
+describe("REQ-DRILL-014 clusterRollup totals plan lines per cluster, first-appearance order, unclustered last", () => {
+  const line = (asset_id: string, cluster: string | undefined, est_labor_min: number): PlanLine => ({
+    asset_id,
+    revision: "G4",
+    method: "intact",
+    est_labor_min,
+    basis: { kind: "declared" },
+    ...(cluster === undefined ? {} : { cluster }),
+  });
+
+  it("returns one entry per cluster with summed counts and minutes", () => {
+    const entries = clusterRollup([
+      line("a1", "dining-room-north", 70),
+      line("a2", "lobby", 40),
+      line("a3", "dining-room-north", 30),
+      line("a4", undefined, 20),
+    ]);
+    expect(entries).toEqual([
+      { cluster: "dining-room-north", assets: 2, est_labor_min: 100 },
+      { cluster: "lobby", assets: 1, est_labor_min: 40 },
+      { cluster: null, assets: 1, est_labor_min: 20 },
+    ]);
+  });
+
+  it("keeps the unclustered group last even when an unclustered line appears first, and interleaves named clusters", () => {
+    const entries = clusterRollup([
+      line("a1", undefined, 20),
+      line("a2", "lobby", 40),
+      line("a3", "dining-room-north", 70),
+      line("a4", undefined, 10),
+    ]);
+    expect(entries.map((e) => e.cluster)).toEqual(["lobby", "dining-room-north", null]);
+    expect(entries[2]).toEqual({ cluster: null, assets: 2, est_labor_min: 30 });
+  });
+
+  it("returns [] for no lines", () => {
+    expect(clusterRollup([])).toEqual([]);
   });
 });
 

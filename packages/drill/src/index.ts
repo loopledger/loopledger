@@ -6,5 +6,5 @@ export type { Basis, BandGap, Comparison, DiversionFigure, FeatureRow, FeatureSh
 export { PROPERTY_SET, writeIfc } from "./ifc";
 export type { IfcResult } from "./ifc";
 export { PILOT_BANNER, renderReport } from "./report";
-export { COHORT_MINIMUM, plan } from "./plan";
-export type { PlanAsset, PlanBasis, PlanLine } from "./plan";
+export { COHORT_MINIMUM, clusterRollup, plan } from "./plan";
+export type { ClusterRollupEntry, PlanAsset, PlanBasis, PlanLine } from "./plan";

@@ -17,6 +17,7 @@ export interface PlanAsset {
   model_reference: string;
   version?: number;
   method?: Method;
+  cluster?: string;
 }
 
 export interface PlanLine {
@@ -25,6 +26,7 @@ export interface PlanLine {
   method: Method;
   est_labor_min: number;
   basis: PlanBasis;
+  cluster?: string;
 }
 
 interface Estimate {
@@ -55,7 +57,7 @@ export const plan = (assets: readonly PlanAsset[], catalog: readonly CatalogRevi
       const own = estimate(rows, catalog, key, method, minimum);
       if (!own) throw new Error(`${model} version ${asset.version} has no ${method} estimate`);
       const label = catalog.find((c) => revisionId(c) === revisionId(key))?.label ?? String(asset.version);
-      return { asset_id: asset.asset_id, revision: label, method, ...own };
+      return { asset_id: asset.asset_id, revision: label, method, ...own, ...(asset.cluster === undefined ? {} : { cluster: asset.cluster }) };
     }
     const known = catalog
       .filter((c) => c.manufacturer === asset.manufacturer && c.model_reference === asset.model_reference)
@@ -65,5 +67,26 @@ export const plan = (assets: readonly PlanAsset[], catalog: readonly CatalogRevi
       });
     const slowest = known.reduce<(typeof known)[number] | undefined>((a, b) => (a === undefined || b.est_labor_min > a.est_labor_min ? b : a), undefined);
     if (!slowest) throw new Error(`${model} has no known revision with a ${method} estimate`);
-    return { asset_id: asset.asset_id, revision: UNKNOWN_REVISION, method, est_labor_min: slowest.est_labor_min, basis: { kind: "slowest_known_revision", from: slowest.revision } };
+    return { asset_id: asset.asset_id, revision: UNKNOWN_REVISION, method, est_labor_min: slowest.est_labor_min, basis: { kind: "slowest_known_revision", from: slowest.revision }, ...(asset.cluster === undefined ? {} : { cluster: asset.cluster }) };
   });
+
+/** One rollup row per removal cluster: the number of lines and their total planned labor. */
+export interface ClusterRollupEntry {
+  cluster: string | null;
+  assets: number;
+  est_labor_min: number;
+}
+
+/** Totals plan lines per removal cluster: first-appearance order, the unclustered group (cluster null) last. */
+export const clusterRollup = (lines: readonly PlanLine[]): ClusterRollupEntry[] => {
+  const totals = new Map<string | null, ClusterRollupEntry>();
+  for (const line of lines) {
+    const key = line.cluster ?? null;
+    const entry = totals.get(key) ?? { cluster: key, assets: 0, est_labor_min: 0 };
+    entry.assets += 1;
+    entry.est_labor_min += line.est_labor_min;
+    totals.set(key, entry);
+  }
+  return [...totals.entries()].filter(([cluster]) => cluster !== null).map(([, entry]) => entry)
+    .concat(totals.get(null) ? [totals.get(null)!] : []);
+};
