@@ -7,7 +7,7 @@ import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { MemoryEventStore, MemoryEvidenceStore, MemoryKeyResolver } from "@loopledger/adapter-memory";
 import type { EventRow, LedgerMode, SignatureRow } from "@loopledger/ports";
-import { Ledger, serviceSigner, signRouteFallback, verifyRouteFallback, SigningKeyMissing } from "../src/index";
+import { Ledger, serviceSigner, signGatePassed, signRouteFallback, verifyGatePassed, verifyRouteFallback, SigningKeyMissing } from "../src/index";
 
 const TENANT = "acme-hospitality";
 const ULID = "0123456789ABCDEFGHJKMNPQRS";
@@ -151,5 +151,94 @@ describe("REQ-LEDGER-014 route_fallback service signer", () => {
   it("refuses to sign a non-route_fallback event", () => {
     const event = fallback(2, { event_type: "route_confirmed" });
     expect(() => sign(event)).toThrow(/route_fallback/);
+  });
+});
+
+
+// --- REQ-LEDGER-015: the gate_passed service signer (issue #386) ---
+
+/** A `gate_passed` event with the payload the T-14 freeze carries (event.schema.json payload_gate_passed). */
+const gate = (n = 1, extra: Partial<EventRow> = {}): EventRow => ({
+  event_id: evt(n),
+  tenant_id: TENANT,
+  event_type: "gate_passed",
+  asset_ids: [ASSET],
+  occurred_at: "2026-02-02T08:00:00Z",
+  recorded_at: "2026-02-02T08:00:05Z",
+  payload: {
+    gate: "T-14",
+    inputs_snapshot: { window: { start: "2026-02-16T08:00:00Z", end: "2026-02-18T18:00:00Z" }, lines: [] },
+  },
+  ...extra,
+});
+
+let gateSigCount = 0;
+const signGate = (event: EventRow): SignatureRow =>
+  signGatePassed(event, serviceSigner(service.pem), {
+    sig_id: `sig_gate_${String(++gateSigCount).padStart(2, "0")}`,
+    party_id: SYSTEM_PARTY,
+    signed_at: signedAt,
+  });
+
+describe("REQ-LEDGER-015 gate_passed service signer", () => {
+  it("round-trips: signs with the PEM, verifies against the derived public key, and the ledger accepts the row unheld", async () => {
+    const ledger = setup();
+    const event = gate();
+    const signer = serviceSigner(service.pem);
+    const signature = signGate(event);
+
+    expect(verifyGatePassed(event, signature, signer.publicKey)).toBe(true);
+
+    // `gate_passed` requires one of `system`/`inspector` (REQUIRED_SIGNERS); the system role completes it.
+    expect(await ledger.append({ ...event, signatures: [signature] })).toEqual({ event_id: event.event_id, held: false });
+    const read = await ledger.read(TENANT, event.event_id);
+    expect(read.held).toBe(false);
+    expect(read.signatures).toHaveLength(1);
+  });
+
+  it("returns false when the inputs_snapshot or any signed field is tampered after signing, and the ledger refuses the append", async () => {
+    const ledger = setup();
+    const mutations = [
+      (e: EventRow): EventRow => ({
+        ...e,
+        payload: { ...(e.payload as Record<string, unknown>), inputs_snapshot: { window: { start: "2026-03-01T08:00:00Z" }, lines: ["moved"] } },
+      }),
+      (e: EventRow): EventRow => ({ ...e, payload: { ...(e.payload as Record<string, unknown>), gate: "T-7" } }),
+      (e: EventRow): EventRow => ({ ...e, occurred_at: "2026-02-02T09:00:00Z" }),
+    ];
+    for (const mutate of mutations) {
+      const event = gate();
+      const signature = signGate(event);
+      const tampered = mutate(event);
+      expect(verifyGatePassed(tampered, signature, service.public_key)).toBe(false);
+      await expect(ledger.append({ ...tampered, signatures: [signature] })).rejects.toThrow();
+    }
+  });
+
+  it("returns false against another generated public key", () => {
+    const event = gate();
+    const signature = signGate(event);
+    expect(verifyGatePassed(event, signature, other.public_key)).toBe(false);
+    expect(verifyGatePassed(event, signature, service.public_key)).toBe(true);
+  });
+
+  it("binds the system role and the EdDSA alg, and never throws on malformed rows", () => {
+    const event = gate();
+    const signature = signGate(event);
+    expect(signature.role_at_signing).toBe("system");
+    expect(signature.alg).toBe("EdDSA");
+
+    // The verifier checks both fields itself: a row carrying either other value fails as a plain false.
+    expect(verifyGatePassed(event, { ...signature, role_at_signing: "inspector" }, service.public_key)).toBe(false);
+    expect(verifyGatePassed(event, { ...signature, alg: "ES256" }, service.public_key)).toBe(false);
+    expect(verifyGatePassed(event, { ...signature, signed_hash: "sha256:00" }, service.public_key)).toBe(false);
+    // A JWS that is not parseable, a public key that is not SPKI DER base64 — false, never a throw.
+    expect(verifyGatePassed(event, { ...signature, signature: "not-a-jws" }, service.public_key)).toBe(false);
+    expect(verifyGatePassed(event, signature, "not key material")).toBe(false);
+  });
+
+  it("refuses to sign a non-gate_passed event", () => {
+    const event = gate(2, { event_type: "route_fallback" });
+    expect(() => signGate(event)).toThrow(/gate_passed/);
   });
 });

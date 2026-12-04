@@ -116,6 +116,46 @@ export const signRouteFallback = (
 };
 
 
+
+/**
+ * Signs a `gate_passed` event as the service, with the `system` role the event type accepts
+ * (REQUIRED_SIGNERS: one of `system`/`inspector`) — the T-14 freeze (issue #386). Throws when the
+ * event is of any other type: the service key signs the gate only, never an operator's events.
+ */
+export const signGatePassed = (
+  event: EventRow,
+  signer: ServiceSigner,
+  fields: Pick<SignatureRow, "sig_id" | "party_id" | "signed_at">,
+): SignatureRow => {
+  if (event.event_type !== "gate_passed") {
+    throw new Error(`signGatePassed signs gate_passed events only, not ${String(event.event_type)}`);
+  }
+  return signEvent(event, signer.privateKey, {
+    ...fields,
+    key_id: signer.keyId,
+    role_at_signing: "system",
+  });
+};
+
+/**
+ * Verifies a `gate_passed` signature row against the service public key (SPKI DER base64).
+ * Returns `true` only when the row binds the event's hash, the `system` role and the `EdDSA` alg,
+ * and the detached JWS verifies. Never throws: a malformed JWS, a bad public key or any crypto
+ * failure is a `false`, so a caller can treat verification as a plain boolean.
+ */
+export const verifyGatePassed = (event: EventRow, signature: SignatureRow, publicKey: string): boolean => {
+  if (signature.signed_hash !== eventHash(event)) return false;
+  if (signature.role_at_signing !== "system") return false;
+  if (signature.alg !== "EdDSA") return false;
+  try {
+    const value = detachedSignature(signature);
+    return VERIFIERS.EdDSA!(publicKey, jwsSigningInput(event, signature), value) === true;
+  } catch {
+    return false;
+  }
+};
+
+
 /**
  * Verifies a `route_fallback` signature row against the service public key (SPKI DER base64).
  * Returns `true` only when the row binds the event's hash, the `system` role and the `EdDSA` alg,
