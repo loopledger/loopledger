@@ -8,6 +8,8 @@ import type { Verifier } from "./crypto";
 
 export { VERIFIERS, WEBCRYPTO_VERIFIERS, canonical, detachedSignature, eventHash, jwsHeader, jwsSigningInput, merkleRoot, sha256, signEvent, signCredential, signEventWebCrypto, signingPayload, verifyCredential } from "./crypto";
 export type { DidDocument } from "./crypto";
+export { checkpointOf, verifyCheckpoint } from "./checkpoint";
+export type { Checkpoint } from "./checkpoint";
 
 export type EventInput = EventRow & { signatures?: SignatureRow[] };
 
