@@ -10,6 +10,9 @@ import type { EventRow, KeyRecord, Passport } from "../../../ports/src/index";
 import { MIGRATION_LOCK_KEY, migrate } from "../src/migrate";
 import { PgEventStore, PgEvidenceStore, PgKeyRegistry, PgPassportStore, json } from "../src/index";
 import { biProvisionSql, provisionBi } from "../src/provision-bi";
+// The seeder's exported identity (issue #462): the party id the signer-party seed step writes into
+// the shared `party` table, imported rather than copied — no literal of it lives in a test.
+import { SERVICE_PARTY_ID } from "../../../../apps/server/src/pilot";
 
 const url = process.env.DATABASE_URL;
 if (!url) console.log("postgres adapter tests skipped: set DATABASE_URL to run them against a real database (CI points them at the PR's Neon branch)");
@@ -184,9 +187,30 @@ database("REQ-PG-002 the migrations are files applied once by pnpm db:migrate", 
 });
 
 database("REQ-PG-003 the migration seeds the two locked pilot parties", () => {
+  // The control row (issue #462): one extra party under the pilot tenant, the shape the
+  // signer-party seed step writes (the migration/owner login inserts it — signer-party.ts:63 —
+  // and this suite connects as the owner). `party` is never truncated by any suite, so the
+  // cleanup is the row's own id: defensively before the insert and again after the suite, so
+  // reruns against a kept database never accumulate rows.
+  const CONTROL_PARTY_ID = "pty_od655_control";
+
+  beforeAll(async () => {
+    if (!url) return;
+    await sql`delete from party where party_id = ${CONTROL_PARTY_ID}`;
+    await sql`insert into party (party_id, tenant_id, name) values (${CONTROL_PARTY_ID}, ${TENANT}, 'OD-655 control party')`;
+  }, 30_000);
+
+  afterAll(async () => {
+    if (!url) return;
+    await sql`delete from party where party_id = ${CONTROL_PARTY_ID}`;
+  });
+
   it("seeds Northside Fit-out and Lakeside Recovery under the pilot tenant", async () => {
     const rows = await sql`select party_id, tenant_id, name from party order by seq`;
-    expect(rows).toEqual([
+    // A reader asserts only the rows it owns (issue #462): drop the rows the seeder and this
+    // suite's own control write — by the seeder's exported id, not a copied literal — then assert
+    // the remainder is exactly the two migration parties. Any unexpected extra row still fails.
+    expect(rows.filter((row) => row.party_id !== SERVICE_PARTY_ID && row.party_id !== CONTROL_PARTY_ID)).toEqual([
       { party_id: SND, tenant_id: TENANT, name: "Northside Fit-out" },
       { party_id: RCV, tenant_id: TENANT, name: "Lakeside Recovery" },
     ]);
