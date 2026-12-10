@@ -44,14 +44,17 @@ export class PgEventStore implements EventStore {
   }
 
   async appendSignature(eventId: string, row: SignatureRow): Promise<void> {
-    await this.sql.begin(async (tx) => {
-      const [event] = await tx`select 1 from event where event_id = ${eventId}`;
-      if (!event) throw new Error(`event ${eventId} is not in the log`);
-      const stored = await tx`insert into signature (sig_id, event_id, row)
-                             values (${row.sig_id}, ${eventId}, ${json(tx, row)})
-                             on conflict (sig_id) do nothing returning 1`;
-      if (stored.length === 0) throw new Error(`signature ${row.sig_id} is already stored`);
-    });
+    // No internal `begin`: postgres.js's TransactionSql has none, so a begin here would make the
+    // store impossible to compose inside a caller's transaction — the calibration reseed binds the
+    // seed's appends to the boot's one transaction (issue #491 What 5). Atomicity is not lost: the
+    // event table is append-only (REQ-PG-004), the signature insert's conflict target arbitrates
+    // concurrent countersigns, and an enclosing transaction rolls both statements back together.
+    const [event] = await this.sql`select 1 from event where event_id = ${eventId}`;
+    if (!event) throw new Error(`event ${eventId} is not in the log`);
+    const stored = await this.sql`insert into signature (sig_id, event_id, row)
+                                  values (${row.sig_id}, ${eventId}, ${json(this.sql, row)})
+                                  on conflict (sig_id) do nothing returning 1`;
+    if (stored.length === 0) throw new Error(`signature ${row.sig_id} is already stored`);
   }
 
   async read(eventId: string): Promise<EventRow | undefined> {
