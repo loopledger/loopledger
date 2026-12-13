@@ -6,6 +6,14 @@ allowBuilds:
   esbuild: true
   protobufjs: false
 minimumReleaseAge: 20160
+overrides:
+  cross-spawn@<7.1.1: 7.1.1
+  ws@<7.5.14: 7.5.14
+  ws@>=8.0.0 <8.23.0: 8.23.0
+  glob@>=9.0.0 <14.0.6: 14.0.6
+  minimatch@>=7.0.0 <11.0.8: 11.0.8
+  terser@<5.51.3: 5.51.3
+  node-forge@<=1.4.3: 1.4.4
 # The shell parity test renders the vendored ui/src/components/AppShell.tsx, whose bare
 # 'react' imports Node resolves from ui/ upward. React is declared only as apps/server
 # devDependencies (test-only, no runtime use), and CI's checks job does not populate
