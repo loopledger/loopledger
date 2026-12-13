@@ -11,7 +11,9 @@ When a commercial interior is renovated or decommissioned, most of its fixtures,
 
 ## Status
 
-Phase 0, under review. The passport and event schemas (v0.1, JSON-LD) and the joint-type, material and cause vocabularies are published here. Gate G0 is an external review of the schema by EPCIS/UNTP, BIM/design-data and EPD/LCA practitioners.
+Phase 0, under review: the passport and event schemas (v0.1, JSON-LD) and the joint-type, material and cause vocabularies are published here; gate G0, the external schema review by EPCIS/UNTP, BIM/design-data and EPD/LCA practitioners, is still pending, while a staging environment runs at https://staging.loopledger.varika.dev (deployed from main, with sign-in) and the dispatch-only `e2e-staging` workflow exercises it with Playwright.
+
+Documents: [runbook](docs/runbook.md) · [infrastructure](docs/infrastructure.md) · [evals](docs/evals.md) · [ADR 0001 — foundations](docs/adr/0001-foundations.md).
 
 **Reviewing?** Start with [packages/spec/REVIEW.md](packages/spec/REVIEW.md).
 
